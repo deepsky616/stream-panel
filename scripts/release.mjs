@@ -2,6 +2,27 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+const probeGit = (command, args) => spawnSync(command, args, {
+  cwd: process.cwd(),
+  encoding: 'utf8',
+  stdio: 'pipe'
+})
+
+const hasPatchedWindowsGit = (command) => {
+  const probe = probeGit(command, ['--version'])
+  if (probe.status !== 0) return false
+  const match = /^git version (\d+)\.(\d+)\.(\d+)(?:\.windows\.\d+)?$/.exec(probe.stdout.trim())
+  if (!match) return false
+
+  const [major, minor, patch] = match.slice(1).map(Number)
+  if (major > 2 || (major === 2 && minor > 56)) return true
+  if (major !== 2 || minor < 50) return false
+
+  // November 2026 security release patch levels for each maintenance series.
+  const patchFloors = { 50: 2, 51: 3 }
+  return patch >= (patchFloors[minor] ?? 1)
+}
+
 const resolveGitRuntime = () => {
   if (process.platform !== 'win32') {
     return { command: 'git', execPath: process.env.GIT_EXEC_PATH, useOpenSsl: false }
@@ -20,17 +41,18 @@ const resolveGitRuntime = () => {
       const root = resolve(toolsDirectory, candidate)
       const command = resolve(root, 'cmd', 'git.exe')
       const execPath = resolve(root, 'mingw64', 'bin')
-      if (existsSync(command) && existsSync(resolve(execPath, 'git-remote-https.exe'))) {
+      if (
+        existsSync(command) &&
+        existsSync(resolve(execPath, 'git-remote-https.exe')) &&
+        hasPatchedWindowsGit(command)
+      ) {
         return { command, execPath, useOpenSsl: true }
       }
     }
   }
 
-  const probe = spawnSync('git', ['--exec-path'], {
-    cwd: process.cwd(),
-    encoding: 'utf8',
-    stdio: 'pipe'
-  })
+  if (!hasPatchedWindowsGit('git')) return null
+  const probe = probeGit('git', ['--exec-path'])
   if (probe.status === 0) {
     const current = probe.stdout.trim()
     if (existsSync(resolve(current, 'git-remote-https.exe'))) {
@@ -46,6 +68,10 @@ const resolveGitRuntime = () => {
 }
 
 const gitRuntime = resolveGitRuntime()
+if (!gitRuntime) {
+  console.error('Release stopped: update Git for Windows to 2.56.1 or a patched maintenance release, then retry.')
+  process.exit(1)
+}
 
 const resolveGhCredentialHelper = () => {
   if (process.platform !== 'win32') return null
@@ -302,7 +328,7 @@ try {
     } else {
       const localTag = git('tag', '--list', tag)
       if (!localTag) {
-        run('git', ['tag', '-a', tag, '-m', `Stream Panel ${version}`])
+        runGit(['tag', '-a', tag, '-m', `Stream Panel ${version}`])
       } else if (git('rev-list', '-n', '1', tag) !== head) {
         fail(`local ${tag} points to another commit`)
       }
