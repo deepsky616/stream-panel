@@ -413,6 +413,8 @@ npm run build:mac
 
 ## 공개와 업데이트
 
+Windows에서 로컬 릴리스를 실행하려면 [보안 패치가 적용된 Git for Windows](https://github.blog/open-source/git/git-security-vulnerabilities-announced-7/)가 필요합니다. 릴리스 스크립트는 Git for Windows 2.56.1 이상 또는 보안 패치가 적용된 유지보수 버전을 사용합니다.
+
 `v1.0.1` 같은 버전 태그를 밀면 자동 작업이 양쪽 운영체제에서 검사와 빌드를 수행합니다. 릴리즈에는 윈도우 설치 파일과 블록맵, `latest.yml`, 애플 실리콘과 인텔용 맥 디스크 이미지가 함께 올라갑니다. `latest.yml`은 윈도우 자동 업데이트에 반드시 필요합니다.
 
 ## 라이선스
